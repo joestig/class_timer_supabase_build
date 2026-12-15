@@ -1,5 +1,7 @@
 "use strict";
 
+        const scheduleOffsetMs = 9500;
+
         const schedules = {
             regular: [
                 { name: "Block 1", start: "8:24", end: "9:31" },
@@ -663,6 +665,7 @@ appSettings = normalizeSettings({
             const [hour, minute] = time.split(":").map(Number);
             const date = new Date();
             date.setHours(hour, minute, 0, 0);
+            date.setTime(date.getTime() + scheduleOffsetMs);
             return date;
         }
 

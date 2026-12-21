@@ -192,8 +192,19 @@
                     }
                     classes[String(period)] = className ? className.trim() : "";
                 }
+
+                const classroomLinks = {};
+                for (let period = 1; period <= 7; period += 1) {
+                    const link = profile.classroomLinks && typeof profile.classroomLinks[String(period)] === "string"
+                        ? profile.classroomLinks[String(period)].trim()
+                        : "";
+                    if (link && !/^https?:\/\//i.test(link)) {
+                        throw new Error("Google Classroom links must start with https:// or http://.");
+                    }
+                    classroomLinks[String(period)] = link;
+                }
                 ids.add(id);
-                return { id, name, classes };
+                return { id, name, classes, classroomLinks };
             });
         }
 
@@ -726,11 +737,12 @@ appSettings = normalizeSettings({
                 const className = document.createElement("span");
                 className.className = "class-name";
                 let metaText = `${formatTime(item.start)}–${formatTime(item.end)}`;
+                let periodNumber = null;
                 if (item.name === "Lunch") {
                     className.textContent = "Lunch";
                 } else {
                     blockNumber += 1;
-                    const periodNumber = rotation[day][blockNumber - 1];
+                    periodNumber = rotation[day][blockNumber - 1];
                     className.textContent = profile.classes[String(periodNumber)] || "No class name set";
                     metaText = `${item.name} · Period ${periodNumber} · ${metaText}`;
                 }
@@ -739,7 +751,21 @@ appSettings = normalizeSettings({
                 meta.className = "class-meta";
                 meta.textContent = metaText;
 
-                listItem.append(className, meta);
+                const classroomLink = periodNumber && profile.classroomLinks
+                    ? profile.classroomLinks[String(periodNumber)]
+                    : "";
+                if (classroomLink) {
+                    const classroomButton = document.createElement("a");
+                    classroomButton.className = "classroom-link";
+                    classroomButton.href = classroomLink;
+                    classroomButton.target = "_blank";
+                    classroomButton.rel = "noopener noreferrer";
+                    classroomButton.textContent = "Classroom ↗";
+                    classroomButton.setAttribute("aria-label", `Open Google Classroom for Period ${periodNumber}`);
+                    listItem.append(className, meta, classroomButton);
+                } else {
+                    listItem.append(className, meta);
+                }
                 ui.classList.appendChild(listItem);
             });
         }
@@ -846,6 +872,21 @@ appSettings = normalizeSettings({
                 input.value = profile ? profile.classes[String(period)] || "" : "";
                 row.append(label, input);
                 ui.classEditor.appendChild(row);
+
+                const linkRow = document.createElement("div");
+                linkRow.className = "class-editor-link-row";
+                const linkLabel = document.createElement("label");
+                linkLabel.htmlFor = `classroomPeriod${period}`;
+                linkLabel.textContent = "Classroom link";
+                const linkInput = document.createElement("input");
+                linkInput.id = `classroomPeriod${period}`;
+                linkInput.name = `classroom${period}`;
+                linkInput.type = "url";
+                linkInput.placeholder = "Paste Google Classroom URL (optional)";
+                linkInput.autocomplete = "url";
+                linkInput.value = profile && profile.classroomLinks ? profile.classroomLinks[String(period)] || "" : "";
+                linkRow.append(linkLabel, linkInput);
+                ui.classEditor.appendChild(linkRow);
             }
             ui.dialogError.textContent = "";
             ui.dialogError.classList.remove("visible");
@@ -877,8 +918,17 @@ appSettings = normalizeSettings({
             const mode = ui.profileForm.dataset.mode;
             const oldId = ui.profileForm.dataset.profileId;
             const classes = {};
+            const classroomLinks = {};
             for (let period = 1; period <= 7; period += 1) {
                 classes[String(period)] = document.getElementById(`classPeriod${period}`).value.trim();
+                const link = document.getElementById(`classroomPeriod${period}`).value.trim();
+                if (link && !/^https?:\/\//i.test(link)) {
+                    ui.dialogError.textContent = `Period ${period}: enter a full link beginning with https:// or http://.`;
+                    ui.dialogError.classList.add("visible");
+                    document.getElementById(`classroomPeriod${period}`).focus();
+                    return;
+                }
+                classroomLinks[String(period)] = link;
             }
 
             if (mode === "edit") {
@@ -890,9 +940,10 @@ appSettings = normalizeSettings({
                 }
                 profile.name = name;
                 profile.classes = classes;
+                profile.classroomLinks = classroomLinks;
             } else {
                 const id = uniqueProfileId(name);
-                profiles.push({ id, name, classes });
+                profiles.push({ id, name, classes, classroomLinks });
                 activeProfileId = id;
             }
 
